@@ -44,12 +44,18 @@ const authenticate = async (req: Request, _res: Response, next: NextFunction) =>
     }
 
     const memberships = await orgMemberRepository.findByUserId(user.id);
+    const organizationIds = memberships.map((membership) => membership.organizationId);
+
+    if (payload.organizationId && !organizationIds.includes(payload.organizationId)) {
+      await userRepository.update(user.id, { logoutTimestamp: new Date() });
+      throw new AppError(401, "Your session is no longer valid, please log in again");
+    }
 
     req.user = {
       id: user.id,
       name: user.name,
       email: user.email,
-      organizations: memberships.map((membership) => membership.organizationId),
+      organizations: organizationIds,
       ...(payload.organizationId ? { organizationId: payload.organizationId } : {}),
     };
 

@@ -2,8 +2,10 @@ import type { Request, Response, NextFunction } from "express";
 import { ZodType } from "zod";
 
 const validate =
-  (schema: ZodType) => (req: Request, res: Response, next: NextFunction) => {
-    const result = schema.safeParse(req.body);
+  (schema: ZodType, source: "body" | "query" = "body") =>
+  (req: Request, res: Response, next: NextFunction) => {
+    const data = source === "query" ? req.query : req.body;
+    const result = schema.safeParse(data);
 
     if (!result.success) {
       return res.status(400).json({
@@ -15,7 +17,11 @@ const validate =
       });
     }
 
-    req.body = result.data;
+    if (source === "query") {
+      req.validated = result.data;
+    } else {
+      req.body = result.data;
+    }
     next();
   };
 
