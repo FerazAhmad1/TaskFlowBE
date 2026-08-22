@@ -40,6 +40,7 @@ model User {
   email                String    @unique
   passwordHash         String    @map("password_hash")
   lastPasswordChangeAt DateTime? @map("last_password_change_at")
+  logoutTimestamp      DateTime? @map("logout_time_stamp")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
