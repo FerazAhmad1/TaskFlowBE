@@ -1,0 +1,227 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ============================================================
+// ENUMS
+// ============================================================
+
+enum Status {
+  todo
+  in_progress
+  review
+  done
+}
+
+enum Priority {
+  low
+  medium
+  high
+  urgent
+}
+
+enum OrgRole {
+  org_admin
+  member
+}
+
+// ============================================================
+// USERS
+// ============================================================
+
+model User {
+  id                   String    @id @default(uuid())
+  name                 String
+  email                String    @unique
+  passwordHash         String    @map("password_hash")
+  lastPasswordChangeAt DateTime? @map("last_password_change_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships OrgMember[]
+
+  @@map("users")
+}
+
+// ============================================================
+// ORGANIZATIONS
+// ============================================================
+
+model Organization {
+  id   String @id @default(uuid())
+  name String @unique
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members  OrgMember[]
+  projects Project[]
+
+  @@map("organizations")
+}
+
+// ============================================================
+// ORGANIZATION MEMBERS
+// ============================================================
+
+model OrgMember {
+  id             String  @id @default(uuid())
+  organizationId String  @map("organization_id")
+  userId         String  @map("user_id")
+  role           OrgRole @default(member)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Tasks reported by this organization member
+  tasksReported Task[] @relation("TaskReporterMembership")
+
+  // Comments authored by this organization member
+  commentsAuthored Comment[] @relation("CommentAuthorMembership")
+
+  // Tasks assigned to this organization member
+  taskAssignments TaskAssignment[]
+
+  // A user can belong to an organization only once
+  @@unique([organizationId, userId])
+  @@index([userId])
+  @@map("org_members")
+}
+
+// ============================================================
+// PROJECTS
+// ============================================================
+
+model Project {
+  id             String  @id @default(uuid())
+  organizationId String  @map("organization_id")
+  name           String
+  description    String?
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // Project belongs to an organization
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  // Tasks inside this project
+  tasks Task[]
+
+  // Allows Task to reference (id, organizationId)
+  @@unique([id, organizationId])
+  @@index([organizationId])
+  @@map("projects")
+}
+
+// ============================================================
+// TASKS
+// ============================================================
+
+model Task {
+  id             String    @id @default(uuid())
+  projectId      String    @map("project_id")
+  organizationId String    @map("organization_id")
+  title          String
+  description    String?
+  reporterId     String    @map("reporter_id")
+  status         Status    @default(todo)
+  priority       Priority  @default(medium)
+  dueDate        DateTime? @map("due_date")
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // Reporter must belong to the same organization
+  reporterMembership OrgMember @relation("TaskReporterMembership", fields: [organizationId, reporterId], references: [organizationId, userId], onDelete: Restrict)
+
+  // Task must belong to a project in the same organization
+  project Project @relation(fields: [projectId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  // Users assigned to this task
+  assignments TaskAssignment[]
+
+  // Comments belonging to this task
+  comments Comment[]
+
+  // Allows other tables to reference (id, organizationId)
+  @@unique([id, organizationId])
+  @@index([organizationId])
+  @@index([projectId])
+  @@index([reporterId])
+  @@index([status])
+  @@index([priority])
+  @@index([projectId, status, priority])
+  @@map("tasks")
+}
+
+// ============================================================
+// TASK ASSIGNMENTS
+// ============================================================
+
+model TaskAssignment {
+  id             String @id @default(uuid())
+  taskId         String @map("task_id")
+  organizationId String @map("organization_id")
+  assigneeId     String @map("assignee_id")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  // Assignment belongs to a task in the same organization
+  task Task @relation(fields: [taskId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  // Assignee must belong to the same organization
+  assignee OrgMember @relation(fields: [organizationId, assigneeId], references: [organizationId, userId], onDelete: Restrict)
+
+  // Prevent assigning same user to same task twice
+  @@unique([taskId, assigneeId])
+  @@index([organizationId])
+  @@index([taskId])
+  @@index([assigneeId])
+  @@map("task_assignments")
+}
+
+// ============================================================
+// COMMENTS
+// ============================================================
+
+model Comment {
+  id              String  @id @default(uuid())
+  taskId          String  @map("task_id")
+  organizationId  String  @map("organization_id")
+  authorId        String  @map("author_id")
+  parentCommentId String? @map("parent_comment_id")
+  content         String
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  // Author must belong to the same organization
+  authorMembership OrgMember @relation("CommentAuthorMembership", fields: [organizationId, authorId], references: [organizationId, userId], onDelete: Restrict)
+
+  // Comment must belong to a task in the same organization
+  task Task @relation(fields: [taskId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  // Parent comment for threaded replies
+  parentComment Comment? @relation("CommentThreads", fields: [parentCommentId], references: [id], onDelete: Cascade)
+
+  // Child comments
+  replies Comment[] @relation("CommentThreads")
+
+  @@index([organizationId])
+  @@index([taskId, createdAt])
+  @@index([authorId])
+  @@index([parentCommentId])
+  @@map("comments")
+}
