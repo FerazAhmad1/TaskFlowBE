@@ -54,28 +54,28 @@ other.
 
 ## Components
 
-| Component | Role |
-|---|---|
-| **API** (`src/server.ts`) | Express HTTP server. Auth, CRUD for organizations/projects/tasks, task assignment, job-status lookup, OpenAPI/Swagger UI. |
-| **Worker** (`src/workers/email.worker.ts`) | Standalone process, no HTTP server. Consumes the `email` BullMQ queue, sends (mock) notification emails, updates job status in Postgres. |
-| **PostgreSQL** | Source of truth for everything: users, organizations, projects, tasks, assignments, and the notification outbox (`EmailJob`). |
-| **Redis** | Transport for BullMQ (queue storage, retry/backoff scheduling, global rate limiting), the assignment-deduplication lock, and an existing auth cache — never the source of truth for application state. |
-| **BullMQ** (`email`, `email-dlq` queues) | Background job processing: retries with exponential backoff, per-worker concurrency, rate limiting, dead-letter handling. |
+| Component                                  | Role                                                                                                                                                                                                   |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **API** (`src/server.ts`)                  | Express HTTP server. Auth, CRUD for organizations/projects/tasks, task assignment, job-status lookup, OpenAPI/Swagger UI.                                                                              |
+| **Worker** (`src/workers/email.worker.ts`) | Standalone process, no HTTP server. Consumes the `email` BullMQ queue, sends (mock) notification emails, updates job status in Postgres.                                                               |
+| **PostgreSQL**                             | Source of truth for everything: users, organizations, projects, tasks, assignments, and the notification outbox (`EmailJob`).                                                                          |
+| **Redis**                                  | Transport for BullMQ (queue storage, retry/backoff scheduling, global rate limiting), the assignment-deduplication lock, and an existing auth cache — never the source of truth for application state. |
+| **BullMQ** (`email`, `email-dlq` queues)   | Background job processing: retries with exponential backoff, per-worker concurrency, rate limiting, dead-letter handling.                                                                              |
 
 ## Technology stack
 
-| Layer | Technology |
-|---|---|
-| Language | TypeScript (strict), Node.js |
-| HTTP framework | Express 5 |
-| Database | PostgreSQL 17 |
-| ORM | Prisma 7 (`@prisma/client` + `@prisma/adapter-pg` driver adapter) |
-| Queue / background jobs | BullMQ + Redis (ioredis) |
-| Validation | Zod (request body/query schemas) |
-| Auth | JWT (access + refresh tokens), bcrypt password hashing |
-| API docs | `swagger-jsdoc` + `swagger-ui-express` (OpenAPI 3.0.3) |
-| API testing collection | Generated from the OpenAPI spec via `openapi-to-postmanv2` |
-| Containerization | Docker, Docker Compose |
+| Layer                   | Technology                                                        |
+| ----------------------- | ----------------------------------------------------------------- |
+| Language                | TypeScript (strict), Node.js                                      |
+| HTTP framework          | Express 5                                                         |
+| Database                | PostgreSQL 17                                                     |
+| ORM                     | Prisma 7 (`@prisma/client` + `@prisma/adapter-pg` driver adapter) |
+| Queue / background jobs | BullMQ + Redis (ioredis)                                          |
+| Validation              | Zod (request body/query schemas)                                  |
+| Auth                    | JWT (access + refresh tokens), bcrypt password hashing            |
+| API docs                | `swagger-jsdoc` + `swagger-ui-express` (OpenAPI 3.0.3)            |
+| API testing collection  | Generated from the OpenAPI spec via `openapi-to-postmanv2`        |
+| Containerization        | Docker, Docker Compose                                            |
 
 ## Application layering (API process)
 
@@ -147,12 +147,12 @@ drift from the routes. Details in [postman/README.md](../postman/README.md).
 
 `docker-compose.yml` defines four services on one Docker network:
 
-| Service | Image / build | Notes |
-|---|---|---|
-| `postgres` | `postgres:17` | Host port configurable via `POSTGRES_HOST_PORT` (default `5432`) |
-| `redis` | `redis:7-alpine` | |
-| `api` | built from `Dockerfile` | Runs `prisma migrate deploy` then `node dist/server.js` |
-| `worker` | same image as `api`, different command | Runs `prisma migrate deploy` then `node dist/workers/email.worker.js` |
+| Service    | Image / build                          | Notes                                                                 |
+| ---------- | -------------------------------------- | --------------------------------------------------------------------- |
+| `postgres` | `postgres:17`                          | Host port configurable via `POSTGRES_HOST_PORT` (default `5432`)      |
+| `redis`    | `redis:7-alpine`                       |                                                                       |
+| `api`      | built from `Dockerfile`                | Runs `prisma migrate deploy` then `node dist/server.js`               |
+| `worker`   | same image as `api`, different command | Runs `prisma migrate deploy` then `node dist/workers/email.worker.js` |
 
 `api` and `worker` share one Docker image (`Dockerfile`) and differ only by
 their `command:` in `docker-compose.yml` — one build, two run modes.

@@ -72,6 +72,25 @@ That's it — register a user via `POST /api/v1/auth/register` (or through
 Swagger UI) to start exploring the API. A [Postman collection](postman/README.md)
 is also available if you'd rather not use curl/Swagger UI directly.
 
+## Seed data
+
+```bash
+npm run db:seed
+```
+
+Wipes and reseeds 2 organizations, 5 users, 4 projects, 13 tasks (mixed
+statuses/priorities), assignments, and sample comments — see
+`prisma/seed.ts` for the exact data and login credentials.
+
+**This doesn't run automatically.** It only runs when someone explicitly
+does `npm run db:seed`, `npx prisma db seed`, or `npx prisma migrate
+reset`. Neither `npm run dev` nor `docker compose up` (which runs `prisma
+migrate deploy`, not `migrate reset`) touches the seed at all —
+`migrate deploy` is intentionally seed-agnostic since it's meant for
+production. If you're setting this up to demo or evaluate, run
+`npm run db:seed` yourself after migrations, or after any
+`docker compose up`.
+
 ## Running everything in Docker instead
 
 If you'd rather not run Node locally at all:

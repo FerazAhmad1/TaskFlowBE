@@ -12,6 +12,7 @@
     "start:worker": "node dist/workers/email.worker.js",
     "prisma:generate": "prisma generate",
     "migrate:deploy": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
     "docs:openapi": "tsx scripts/generate-openapi.ts",
     "docs:postman": "openapi2postmanv2 -s docs/openapi.json -o postman/taskflow.postman_collection.json -p -O parametersResolution=Example,folderStrategy=Tags && tsx scripts/postprocess-postman.ts",
     "docs:generate": "npm run docs:openapi && npm run docs:postman"
