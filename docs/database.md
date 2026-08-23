@@ -60,6 +60,15 @@
   Prevent removing the membership while the user is still
   assigned to tasks.
 
+## Email Jobs
+
+### EmailJob.taskId + organizationId → Task.id + organizationId
+
+- ON DELETE CASCADE
+- Reason:
+  A notification job has no meaning without the task it's about.
+  Deleting a task removes its (pending or already-processed) email jobs.
+
   ## Comments
 
 ### Comment.taskId + organizationId → Task.id + organizationId
