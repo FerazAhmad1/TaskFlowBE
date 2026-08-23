@@ -13,21 +13,40 @@ export const createTaskSchema = z.object({
 
 export type CreateTaskInput = z.infer<typeof createTaskSchema>;
 
-export const updateTaskSchema = z
+export const updateTaskDetailsSchema = z
   .object({
     title: z.string().trim().min(1).max(255).optional(),
     description: z.string().trim().max(2000).optional(),
     priority: z.enum(PRIORITY_VALUES).optional(),
-    status: z.enum(STATUS_VALUES).optional(),
-    dueDate: z.coerce.date().optional(),
-    reporterId: z.uuid().optional(),
-    assigneeId: z.uuid().optional(),
   })
   .refine((data) => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
   });
 
-export type UpdateTaskInput = z.infer<typeof updateTaskSchema>;
+export type UpdateTaskDetailsInput = z.infer<typeof updateTaskDetailsSchema>;
+
+export const updateTaskStatusSchema = z
+  .object({
+    status: z.enum(STATUS_VALUES).optional(),
+    dueDate: z.coerce.date().optional(),
+  })
+  .refine((data) => Object.keys(data).length > 0, {
+    message: "At least one field must be provided",
+  });
+
+export type UpdateTaskStatusInput = z.infer<typeof updateTaskStatusSchema>;
+
+export const assignTaskSchema = z.object({
+  assigneeId: z.uuid("Invalid assignee id"),
+});
+
+export type AssignTaskInput = z.infer<typeof assignTaskSchema>;
+
+export const reassignReporterSchema = z.object({
+  reporterId: z.uuid("Invalid reporter id"),
+});
+
+export type ReassignReporterInput = z.infer<typeof reassignReporterSchema>;
 
 export const listTasksQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),

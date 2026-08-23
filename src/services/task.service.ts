@@ -4,10 +4,14 @@ import OrgMemberRepository from "../repositories/org-member.repository.js";
 import AppError from "../errors/app-error.js";
 import type { Project, Task } from "../generated/prisma/client.js";
 import { STATUS_VALUES } from "../schemas/task.schema.js";
-import type { CreateTaskInput, ListTasksQuery, UpdateTaskInput } from "../schemas/task.schema.js";
+import type {
+  CreateTaskInput,
+  ListTasksQuery,
+  UpdateTaskDetailsInput,
+  UpdateTaskStatusInput,
+} from "../schemas/task.schema.js";
 
 type RequestUser = { id: string; organizationId?: string };
-const ADMIN_ONLY_FIELDS = ["title", "description", "priority", "reporterId"] as const;
 
 class TaskService {
   constructor(
@@ -34,67 +38,74 @@ class TaskService {
     });
   }
 
-  public async update(user: RequestUser, task: Task, input: UpdateTaskInput) {
+  public async updateDetails(user: RequestUser, task: Task, input: UpdateTaskDetailsInput) {
     const organizationId = this.requireActiveOrg(user);
-    const touchesAdminOnlyField = ADMIN_ONLY_FIELDS.some((field) => input[field] !== undefined);
-    await this.assertCanEdit(user.id, task, organizationId, touchesAdminOnlyField);
-
-    if (input.status !== undefined) {
-      this.assertValidStatusTransition(task.status, input.status);
-    }
-
-    if (input.assigneeId) {
-      const isMember = await this.orgMemberRepository.isMember(input.assigneeId, organizationId);
-      if (!isMember) {
-        throw new AppError(400, "The user being assigned is not a member of this organization");
-      }
-      await this.taskAssignmentRepository.addAssignee(task.id, organizationId, input.assigneeId);
-    }
-
-    if (input.reporterId) {
-      const isMember = await this.orgMemberRepository.isMember(input.reporterId, organizationId);
-      if (!isMember) {
-        throw new AppError(400, "The new reporter is not a member of this organization");
-      }
-    }
-
+    await this.assertReporterOrAdmin(user.id, task, organizationId);
     return this.taskRepository.update(task.id, organizationId, {
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.description !== undefined ? { description: input.description } : {}),
       ...(input.priority !== undefined ? { priority: input.priority } : {}),
+    });
+  }
+
+  public async updateStatus(user: RequestUser, task: Task, input: UpdateTaskStatusInput) {
+    const organizationId = this.requireActiveOrg(user);
+    await this.assertReporterOrAdminOrAssignee(user.id, task, organizationId);
+    if (input.status !== undefined) {
+      this.assertValidStatusTransition(task.status, input.status);
+    }
+    return this.taskRepository.update(task.id, organizationId, {
       ...(input.status !== undefined ? { status: input.status } : {}),
       ...(input.dueDate !== undefined ? { dueDate: input.dueDate } : {}),
-      ...(input.reporterId !== undefined ? { reporterId: input.reporterId } : {}),
     });
+  }
+
+  public async assign(user: RequestUser, task: Task, assigneeId: string) {
+    const organizationId = this.requireActiveOrg(user);
+    await this.assertReporterOrAdminOrAssignee(user.id, task, organizationId);
+    const isMember = await this.orgMemberRepository.isMember(assigneeId, organizationId);
+    if (!isMember) {
+      throw new AppError(400, "The user being assigned is not a member of this organization");
+    }
+    await this.taskAssignmentRepository.addAssignee(task.id, organizationId, assigneeId);
+    return task;
+  }
+
+  public async reassignReporter(user: RequestUser, task: Task, reporterId: string) {
+    const organizationId = this.requireActiveOrg(user);
+    await this.assertReporterOrAdmin(user.id, task, organizationId);
+    const isMember = await this.orgMemberRepository.isMember(reporterId, organizationId);
+    if (!isMember) {
+      throw new AppError(400, "The new reporter is not a member of this organization");
+    }
+    return this.taskRepository.update(task.id, organizationId, { reporterId });
   }
 
   public async remove(user: RequestUser, task: Task): Promise<void> {
     const organizationId = this.requireActiveOrg(user);
-    const role = await this.orgMemberRepository.findRole(user.id, organizationId);
-    const isReporter = task.reporterId === user.id;
-    if (role !== "org_admin" && !isReporter) {
-      throw new AppError(403, "Only the task's reporter or an organization admin can delete this task");
-    }
+    await this.assertReporterOrAdmin(user.id, task, organizationId);
     await this.taskRepository.softDelete(task.id, organizationId);
   }
 
-  private async assertCanEdit(
-    userId: string,
-    task: Task,
-    organizationId: string,
-    touchesAdminOnlyField: boolean,
-  ): Promise<void> {
+  private async assertReporterOrAdmin(userId: string, task: Task, organizationId: string): Promise<void> {
+    const role = await this.orgMemberRepository.findRole(userId, organizationId);
+    const isReporter = task.reporterId === userId;
+    if (role !== "org_admin" && !isReporter) {
+      throw new AppError(403, "Only the task's reporter or an organization admin can perform this action");
+    }
+  }
+
+  private async assertReporterOrAdminOrAssignee(userId: string, task: Task, organizationId: string): Promise<void> {
     const role = await this.orgMemberRepository.findRole(userId, organizationId);
     const isReporter = task.reporterId === userId;
     if (role === "org_admin" || isReporter) return;
 
-    if (touchesAdminOnlyField) {
-      throw new AppError(403, "Only the task's reporter or an organization admin can edit this field");
-    }
-
     const isAssignee = await this.taskAssignmentRepository.isAssignee(task.id, userId);
     if (!isAssignee) {
-      throw new AppError(403, "Only the task's reporter, an organization admin, or an assignee can edit this task");
+      throw new AppError(
+        403,
+        "Only the task's reporter, an organization admin, or an assignee can perform this action",
+      );
     }
   }
 

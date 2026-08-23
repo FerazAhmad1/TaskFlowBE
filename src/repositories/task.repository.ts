@@ -34,7 +34,7 @@ class TaskRepository {
     ]);
   }
 
-  public update(id: string, organizationId: string, data: Prisma.TaskUpdateInput): Promise<Task> {
+  public update(id: string, organizationId: string, data: Prisma.TaskUncheckedUpdateInput): Promise<Task> {
     return db.task.update({ where: { id_organizationId: { id, organizationId } }, data });
   }
 

@@ -31,9 +31,36 @@ export const getTask = async (req: Request, res: Response, next: NextFunction) =
   }
 };
 
-export const updateTask = async (req: Request, res: Response, next: NextFunction) => {
+export const updateTaskDetails = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const task = await taskService.update(req.user!, req.task!, req.body);
+    const task = await taskService.updateDetails(req.user!, req.task!, req.body);
+    res.status(200).json(task);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const updateTaskStatus = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const task = await taskService.updateStatus(req.user!, req.task!, req.body);
+    res.status(200).json(task);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const assignTask = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const task = await taskService.assign(req.user!, req.task!, req.body.assigneeId);
+    res.status(200).json(task);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const reassignTaskReporter = async (req: Request, res: Response, next: NextFunction) => {
+  try {
+    const task = await taskService.reassignReporter(req.user!, req.task!, req.body.reporterId);
     res.status(200).json(task);
   } catch (error) {
     next(error);
