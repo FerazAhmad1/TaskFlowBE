@@ -1,9 +1,17 @@
 import TaskRepository from "../repositories/task.repository.js";
 import TaskAssignmentRepository from "../repositories/task-assignment.repository.js";
 import OrgMemberRepository from "../repositories/org-member.repository.js";
+import UserRepository from "../repositories/user.repository.js";
+import EmailJobRepository from "../repositories/email-job.repository.js";
 import AppError from "../errors/app-error.js";
+import { db } from "../database/index.js";
+import { redis } from "../database/redis.js";
+import { Prisma } from "../generated/prisma/client.js";
 import type { Project, Task } from "../generated/prisma/client.js";
 import { STATUS_VALUES } from "../schemas/task.schema.js";
+import outboxService from "./outbox.service.js";
+import logger from "../utils/logger.js";
+import { ASSIGNMENT_DEDUP_TTL_SECONDS } from "../config/queue.js";
 import type {
   CreateTaskInput,
   ListTasksQuery,
@@ -18,6 +26,8 @@ class TaskService {
     private readonly taskRepository: TaskRepository = new TaskRepository(),
     private readonly taskAssignmentRepository: TaskAssignmentRepository = new TaskAssignmentRepository(),
     private readonly orgMemberRepository: OrgMemberRepository = new OrgMemberRepository(),
+    private readonly userRepository: UserRepository = new UserRepository(),
+    private readonly emailJobRepository: EmailJobRepository = new EmailJobRepository(),
   ) {}
 
   public async list(user: RequestUser, query: ListTasksQuery) {
@@ -63,12 +73,79 @@ class TaskService {
   public async assign(user: RequestUser, task: Task, assigneeId: string) {
     const organizationId = this.requireActiveOrg(user);
     await this.assertReporterOrAdminOrAssignee(user.id, task, organizationId);
+
     const isMember = await this.orgMemberRepository.isMember(assigneeId, organizationId);
     if (!isMember) {
       throw new AppError(400, "The user being assigned is not a member of this organization");
     }
-    await this.taskAssignmentRepository.addAssignee(task.id, organizationId, assigneeId);
-    return task;
+
+    // Deduplicate rapid/repeated assignment requests (double-click, client
+    // retry on timeout) within a short window. This is a UX nicety, not the
+    // source of correctness — the TaskAssignment unique constraint below is
+    // what permanently prevents a real duplicate assignment. So a Redis
+    // outage here fails OPEN (proceed without the lock) rather than blocking
+    // the whole assign flow on a non-critical dependency.
+    const dedupKey = `assignment-lock:${task.id}:${assigneeId}`;
+    try {
+      const acquired = await redis.set(dedupKey, "1", "EX", ASSIGNMENT_DEDUP_TTL_SECONDS, "NX");
+      if (acquired !== "OK") {
+        throw new AppError(409, "A duplicate assignment request is already in progress, please retry shortly");
+      }
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      logger.warn("Dedup lock check failed, proceeding without it", {
+        taskId: task.id,
+        assigneeId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+
+    const assignee = await this.userRepository.findById(assigneeId);
+    if (!assignee) {
+      throw new AppError(400, "The user being assigned no longer exists");
+    }
+
+    // Transactional Outbox: the TaskAssignment row and the EmailJob
+    // (notification intent) row are written atomically. If this transaction
+    // commits, the notification is durably persisted regardless of whether
+    // Redis/BullMQ is reachable at this exact moment — see outbox.service.ts
+    // and docs/background-jobs.md for the full consistency rationale.
+    let emailJob;
+    try {
+      emailJob = await db.$transaction(async (tx) => {
+        await this.taskAssignmentRepository.addAssignee(task.id, organizationId, assigneeId, tx);
+        return this.emailJobRepository.create(
+          {
+            taskId: task.id,
+            organizationId,
+            assigneeId,
+            recipient: assignee.email,
+            subject: `You have been assigned to "${task.title}"`,
+            payload: { taskId: task.id, taskTitle: task.title, assignedByUserId: user.id },
+          },
+          tx,
+        );
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError(409, "This user is already assigned to this task");
+      }
+      throw error;
+    }
+
+    // Best-effort immediate publish to BullMQ. Deliberately not awaited by
+    // the response — the API must not wait on BullMQ/email processing. Any
+    // failure here (e.g. Redis down) is non-fatal: the Outbox Dispatcher's
+    // periodic sweep will pick up this row later since publishedAt is still
+    // null (see outbox.service.ts).
+    void outboxService.publish(emailJob).catch((error) => {
+      logger.warn("Immediate outbox publish failed; will be retried by the dispatcher sweep", {
+        emailJobId: emailJob.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    });
+
+    return { ...task, notificationJobId: emailJob.id };
   }
 
   public async reassignReporter(user: RequestUser, task: Task, reporterId: string) {
