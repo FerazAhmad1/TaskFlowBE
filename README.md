@@ -24,9 +24,24 @@ Redis + Transactional Outbox — see [docs/architecture.md](docs/architecture.md
    ```bash
    cp .env.example .env
    ```
-   Fill in `POSTGRES_PASSWORD`, `ACCESS_TOKEN_SECRET`, and
-   `REFRESH_TOKEN_SECRET` (e.g. `openssl rand -hex 32` for the secrets).
-   The defaults for everything else work out of the box.
+   Then fill in the required values (see table below) — `openssl rand
+   -hex 32` works well for the two secrets.
+
+   | Variable | Required? | Purpose |
+   |---|---|---|
+   | `POSTGRES_USER` | Yes | Postgres username (used by both the `postgres` container and `DATABASE_URL`) |
+   | `POSTGRES_PASSWORD` | Yes | Postgres password — set this to something real |
+   | `POSTGRES_DB` | Yes | Postgres database name |
+   | `DATABASE_URL` | Yes | Full Postgres connection string Prisma uses — must match the three vars above plus the port below |
+   | `POSTGRES_HOST_PORT` | No (default `5432`) | Host-side port Postgres is published on via Docker Compose — only set this if `5432` is already taken on your machine |
+   | `ACCESS_TOKEN_SECRET` | Yes | Signing secret for JWT access tokens — set this to something real |
+   | `REFRESH_TOKEN_SECRET` | Yes | Signing secret for JWT refresh tokens — set this to something real |
+   | `REDIS_URL` | Yes | Redis connection string (BullMQ, dedup lock, auth cache) |
+
+   `.env.example` also lists several optional tuning variables (email
+   rate limit, retry/dedup windows, worker concurrency) — all have
+   working defaults in `src/config/queue.ts`, so they only need setting
+   if you want to change that behavior.
 
 3. **Start PostgreSQL and Redis**
    ```bash
