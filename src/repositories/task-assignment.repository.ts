@@ -1,5 +1,7 @@
 import { db } from "../database/index.js";
-import type { TaskAssignment } from "../generated/prisma/client.js";
+import type { Prisma, TaskAssignment } from "../generated/prisma/client.js";
+
+type Client = Prisma.TransactionClient | typeof db;
 
 class TaskAssignmentRepository {
   public async isAssignee(taskId: string, assigneeId: string): Promise<boolean> {
@@ -9,8 +11,13 @@ class TaskAssignmentRepository {
     return assignment !== null;
   }
 
-  public addAssignee(taskId: string, organizationId: string, assigneeId: string): Promise<TaskAssignment> {
-    return db.taskAssignment.create({ data: { taskId, organizationId, assigneeId } });
+  public addAssignee(
+    taskId: string,
+    organizationId: string,
+    assigneeId: string,
+    client: Client = db,
+  ): Promise<TaskAssignment> {
+    return client.taskAssignment.create({ data: { taskId, organizationId, assigneeId } });
   }
 }
 

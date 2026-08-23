@@ -11,6 +11,7 @@ class RedisClient {
     }
 
     this.client = new Redis(url);
+    this.client.on("connect", () => console.log("Connected to Redis"));
     this.client.on("error", (err) => console.error("Redis client error", err));
   }
 

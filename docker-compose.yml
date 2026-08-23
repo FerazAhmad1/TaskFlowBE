@@ -10,7 +10,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB}
 
     ports:
-      - "5433:5432"
+      - "${POSTGRES_HOST_PORT:-5432}:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -25,6 +25,48 @@ services:
 
     volumes:
       - redis_data:/data
+
+  api:
+    build: .
+    container_name: taskflow-api
+    restart: unless-stopped
+
+    # Migrations run at container start (not image build time) since DB
+    # connectivity is only guaranteed once the container is up.
+    command: ["sh", "-c", "npx prisma migrate deploy && node dist/server.js"]
+
+    environment:
+      # Service names (postgres/redis), not localhost — this container talks
+      # to the others over the compose network, and postgres's *container*
+      # port is 5432, not the 5433 published to the host below.
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+      ACCESS_TOKEN_SECRET: ${ACCESS_TOKEN_SECRET}
+      REFRESH_TOKEN_SECRET: ${REFRESH_TOKEN_SECRET}
+
+    ports:
+      - "3000:3000"
+
+    depends_on:
+      - postgres
+      - redis
+
+  worker:
+    build: .
+    container_name: taskflow-email-worker
+    restart: unless-stopped
+
+    # Safe to run alongside the api's own `migrate deploy`: Prisma uses an
+    # advisory lock, so concurrent invocations no-op rather than race.
+    command: ["sh", "-c", "npx prisma migrate deploy && node dist/workers/email.worker.js"]
+
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      REDIS_URL: redis://redis:6379
+
+    depends_on:
+      - postgres
+      - redis
 
 volumes:
   postgres_data:
