@@ -50,12 +50,6 @@ Backend for BullMQ (queue storage, retry scheduling, backoff timers, the
 global rate limiter) and for the 5-second assignment-dedup lock. Not used
 as the source of truth for anything — Postgres is.
 
-## Why BullMQ?
-
-Gives us retry with exponential backoff, per-attempt tracking, a worker
-concurrency/rate-limit model, and job lifecycle events (`completed`,
-`failed`) without hand-rolling any of it.
-
 ## Why Transactional Outbox (not `DB commit -> queue.add()`)?
 
 **Approach A — DB transaction, then `BullMQ.add()`:**
@@ -89,10 +83,6 @@ guarantee, from a single system. Publishing to BullMQ becomes a
 best-effort/retryable *side effect* of a row that's already safely on disk,
 not a precondition for the API responding successfully. This is what's
 implemented (`task.service.ts` `assign()` + `outbox.service.ts`).
-
-**Approach C** wasn't used — nothing about this codebase's scale or
-requirements justified anything beyond Postgres + Redis + BullMQ (no
-Kafka/event bus; see "Do not over-engineer" in the task spec).
 
 ### What "enqueue before returning" means here
 

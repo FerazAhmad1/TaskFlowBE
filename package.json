@@ -11,7 +11,10 @@
     "start": "node dist/server.js",
     "start:worker": "node dist/workers/email.worker.js",
     "prisma:generate": "prisma generate",
-    "migrate:deploy": "prisma migrate deploy"
+    "migrate:deploy": "prisma migrate deploy",
+    "docs:openapi": "tsx scripts/generate-openapi.ts",
+    "docs:postman": "openapi2postmanv2 -s docs/openapi.json -o postman/taskflow.postman_collection.json -p -O parametersResolution=Example,folderStrategy=Tags && tsx scripts/postprocess-postman.ts",
+    "docs:generate": "npm run docs:openapi && npm run docs:postman"
   },
   "keywords": [],
   "author": "",
@@ -39,6 +42,9 @@
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^26.2.0",
+    "@types/swagger-jsdoc": "^6.0.4",
+    "@types/swagger-ui-express": "^4.1.8",
+    "openapi-to-postmanv2": "^6.3.3",
     "prisma": "^7.9.1",
     "tsx": "^4.23.12",
     "typescript": "^7.0.2"

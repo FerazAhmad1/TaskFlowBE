@@ -1,0 +1,83 @@
+# TaskFlow Backend
+
+Task/project management API with organizations, projects, tasks, task
+assignment, and asynchronous email notifications on assignment (BullMQ +
+Redis + Transactional Outbox — see [docs/architecture.md](docs/architecture.md)).
+
+## Prerequisites
+
+- **Node.js 24** (this project is developed against 24; Prisma 7's query
+  engine needs a modern V8, so Node 16 will fail with a WebAssembly
+  error — 22+ also works if 24 isn't available). If you use `nvm`, the
+  version is pinned in `.nvmrc` — just run `nvm use`.
+- **Docker** + **Docker Compose** (for PostgreSQL and Redis — or install
+  both natively if you'd rather not use Docker for them).
+
+## Local setup
+
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
+
+2. **Configure environment variables**
+   ```bash
+   cp .env.example .env
+   ```
+   Fill in `POSTGRES_PASSWORD`, `ACCESS_TOKEN_SECRET`, and
+   `REFRESH_TOKEN_SECRET` (e.g. `openssl rand -hex 32` for the secrets).
+   The defaults for everything else work out of the box.
+
+3. **Start PostgreSQL and Redis**
+   ```bash
+   docker compose up -d postgres redis
+   ```
+
+4. **Run database migrations and generate the Prisma client**
+   ```bash
+   npx prisma migrate deploy
+   npx prisma generate
+   ```
+
+5. **Start the API**
+   ```bash
+   npm run dev
+   ```
+   Running on `http://localhost:3000`. Swagger UI is at
+   `http://localhost:3000/api-docs`.
+
+6. **Start the worker** (separate terminal — required for assignment
+   emails to actually process; the API alone will accept assignments but
+   won't send anything without it)
+   ```bash
+   npm run dev:worker
+   ```
+
+That's it — register a user via `POST /api/v1/auth/register` (or through
+Swagger UI) to start exploring the API. A [Postman collection](postman/README.md)
+is also available if you'd rather not use curl/Swagger UI directly.
+
+## Running everything in Docker instead
+
+If you'd rather not run Node locally at all:
+```bash
+docker compose up --build
+```
+This starts all four services — `postgres`, `redis`, `api`, `worker` — as
+containers, running migrations automatically on startup.
+
+## Useful scripts
+
+| Script | What it does |
+|---|---|
+| `npm run dev` / `npm run dev:worker` | Run API / worker locally with hot reload |
+| `npm run build` | Type-check and compile to `dist/` |
+| `npm start` / `npm run start:worker` | Run the compiled API / worker |
+| `npm run docs:generate` | Regenerate `docs/openapi.json` and the Postman collection from the current routes |
+
+## Further documentation
+
+- [docs/architecture.md](docs/architecture.md) — components, technologies, data flow
+- [docs/database.md](docs/database.md) — schema and foreign-key decisions
+- [docs/background-jobs.md](docs/background-jobs.md) — async email notification design (Transactional Outbox, retries, DLQ, rate limiting)
+- [postman/README.md](postman/README.md) — API testing collection usage
