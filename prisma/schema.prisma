@@ -1,6 +1,10 @@
 generator client {
-  provider = "prisma-client"
-  output   = "../src/generated/prisma"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  // Project is CommonJS ("type": "commonjs" in package.json); without this,
+  // the generator can auto-detect ESM output (import.meta.url), which
+  // breaks when tsc compiles it into this CommonJS project.
+  moduleFormat = "cjs"
 }
 
 datasource db {
@@ -28,6 +32,13 @@ enum Priority {
 enum OrgRole {
   org_admin
   member
+}
+
+enum JobStatus {
+  pending
+  active
+  completed
+  failed
 }
 
 // ============================================================
@@ -155,6 +166,9 @@ model Task {
   // Comments belonging to this task
   comments Comment[]
 
+  // Notification jobs raised for this task (e.g. assignment emails)
+  emailJobs EmailJob[]
+
   // Allows other tables to reference (id, organizationId)
   @@unique([id, organizationId])
   @@index([organizationId])
@@ -190,6 +204,51 @@ model TaskAssignment {
   @@index([taskId])
   @@index([assigneeId])
   @@map("task_assignments")
+}
+
+// ============================================================
+// EMAIL JOBS (Notification Outbox)
+//
+// Written in the SAME transaction as the domain event that raises it
+// (e.g. a TaskAssignment) so the notification intent is durable even if
+// Redis/BullMQ is unavailable at that moment. `publishedAt` tracks whether
+// the Outbox Dispatcher has handed this row to BullMQ yet — it is separate
+// from `status`, which tracks the notification's own lifecycle.
+// ============================================================
+
+model EmailJob {
+  id             String    @id @default(uuid())
+  taskId         String    @map("task_id")
+  organizationId String    @map("organization_id")
+  assigneeId     String    @map("assignee_id")
+  type           String    @default("task_assigned")
+  status         JobStatus @default(pending)
+  recipient      String
+  subject        String
+  payload        Json?
+
+  attempts    Int     @default(0)
+  maxAttempts Int     @default(4) @map("max_attempts")
+  error       String?
+
+  // Set once the Outbox Dispatcher has successfully handed this job to BullMQ
+  publishedAt DateTime? @map("published_at")
+  startedAt   DateTime? @map("started_at")
+  completedAt DateTime? @map("completed_at")
+  failedAt    DateTime? @map("failed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Notification belongs to a task in the same organization
+  task Task @relation(fields: [taskId, organizationId], references: [id, organizationId], onDelete: Cascade)
+
+  @@index([organizationId])
+  @@index([taskId])
+  @@index([assigneeId])
+  @@index([status])
+  @@index([publishedAt])
+  @@map("email_jobs")
 }
 
 // ============================================================
